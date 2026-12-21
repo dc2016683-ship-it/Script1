@@ -1,5 +1,5 @@
--- OFFICIAL COIN FARM (beta 2.8)
--- Strong Speed 100 + Noclip + Knockclip + Detección de monedas arreglada
+-- OFFICIAL COIN FARM (beta 2.9)
+-- Strong Speed 100 + Noclip + Knockclip + Recolección agresiva
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -44,7 +44,7 @@ local betaLabel = Instance.new("TextLabel")
 betaLabel.Size = UDim2.fromOffset(55, 16)
 betaLabel.Position = UDim2.fromOffset(12, 32)
 betaLabel.BackgroundTransparency = 1
-betaLabel.Text = "beta 2.8"
+betaLabel.Text = "beta 2.9"
 betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
 betaLabel.Font = Enum.Font.Gotham
 betaLabel.TextSize = 11
@@ -172,8 +172,8 @@ local running = false
 local farmThread = nil
 local connections = {}
 
-local COINS_BEFORE_REST = 40
-local REST_SECONDS = 4
+local COINS_BEFORE_REST = 35
+local REST_SECONDS = 3
 local MAX_SCAN_RADIUS = 250
 local WALK_SPEED = 100
 
@@ -261,26 +261,21 @@ local function collectCoins()
 	local origin = root.Position
 	local found = {}
 
-	-- Escaneo más agresivo y simple
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("BasePart") then
 			local name = obj.Name:lower()
 
-			-- Detección más flexible para Murder Mystery
 			if (name == "coin" or name:find("coin") or name:find("money") or name:find("cash")) 
 				and not isLobbyOrSpawn(obj)
 				and obj.Transparency < 0.95
 				and obj.Size.Magnitude < 15 then
 
 				local dist = (obj.Position - origin).Magnitude
-				if dist == dist and dist <= MAX_SCAN_RADIUS then
-					-- Evitar partes del propio personaje
-					if not obj:IsDescendantOf(char) then
-						table.insert(found, {
-							part = obj,
-							dist = dist
-						})
-					end
+				if dist == dist and dist <= MAX_SCAN_RADIUS and not obj:IsDescendantOf(char) then
+					table.insert(found, {
+						part = obj,
+						dist = dist
+					})
 				end
 			end
 		end
@@ -305,40 +300,43 @@ local function moveToCoin(part)
 	setNoclip(true)
 
 	local start = tick()
-	local reached = false
 
-	while running and tick() - start < 5.5 do
-		if not part or not part.Parent then break end
+	-- Fase 1: acercarse caminando
+	while running and tick() - start < 4.5 do
+		if not part or not part.Parent then return false end
 
 		forceSpeed()
 		setNoclip(true)
 
 		local dist = (root.Position - part.Position).Magnitude
-		if dist < 3.5 then
-			reached = true
+		if dist < 6 then
 			break
 		end
 
 		hum:MoveTo(part.Position)
-		task.wait(0.07)
+		task.wait(0.06)
 	end
 
-	-- Empujón final
-	if not reached and part and part.Parent then
-		local dist = (root.Position - part.Position).Magnitude
-		if dist < 10 then
-			local dir = (part.Position - root.Position)
-			if dir.Magnitude > 0.1 then
-				root.CFrame = root.CFrame + dir.Unit * math.min(3.2, dist - 1.2)
-				zeroVelocity(root)
-				task.wait(0.12)
-				reached = true
-			end
+	-- Fase 2: Forzar recolección (se mete en la moneda)
+	if part and part.Parent then
+		for i = 1, 6 do
+			if not running or not part or not part.Parent then break end
+
+			-- Teleport pequeño encima / dentro de la moneda
+			local target = part.Position + Vector3.new(0, 1.2, 0)
+			root.CFrame = CFrame.new(target)
+			zeroVelocity(root)
+
+			forceSpeed()
+			setNoclip(true)
+
+			task.wait(0.07)
 		end
 	end
 
 	zeroVelocity(root)
-	return reached
+	task.wait(0.08)
+	return true
 end
 
 local function rest(seconds)
@@ -374,19 +372,17 @@ local function startFarm()
 				if #coins == 0 then
 					batch = 0
 					status.Text = "Estado: Esperando monedas... (0)"
-					task.wait(0.65)
+					task.wait(0.6)
 				else
-					status.Text = "Estado: Monedas detectadas: " .. #coins
-
 					for _, entry in ipairs(coins) do
 						if not running then break end
 						if entry.part and entry.part.Parent then
-							status.Text = "Estado: Persiguiendo (" .. (batch + 1) .. "/" .. COINS_BEFORE_REST .. ") | Total: " .. #coins
+							status.Text = "Estado: Recolectando (" .. (batch + 1) .. "/" .. COINS_BEFORE_REST .. ") | " .. #coins .. " monedas"
 
 							local ok = moveToCoin(entry.part)
 							if ok then
 								batch += 1
-								task.wait(0.13)
+								task.wait(0.11)
 
 								if batch >= COINS_BEFORE_REST then
 									batch = 0
@@ -397,7 +393,7 @@ local function startFarm()
 					end
 				end
 			end
-			task.wait(0.06)
+			task.wait(0.05)
 		end
 
 		stopForces()
