@@ -1,0 +1,55 @@
+local function moveToCoin(part)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 then return false end
+
+	if currentTween then
+		currentTween:Cancel()
+		currentTween = nil
+	end
+
+	local targetPos = part.Position + Vector3.new(0, 2.2, 0)
+	local distance = (root.Position - targetPos).Magnitude
+
+	-- Short distance = soft teleport
+	if distance < 7 then
+		root.CFrame = CFrame.new(targetPos)
+		task.wait(0.1)
+		return true
+	end
+
+	-- Slower & smoother travel time
+	local travelTime = math.clamp(distance / 65, 0.45, 1.6) -- ← slower than before
+
+	local tweenInfo = TweenInfo.new(
+		travelTime,
+		Enum.EasingStyle.Quad,
+		Enum.EasingDirection.Out
+	)
+
+	local goal = {CFrame = CFrame.new(targetPos)}
+	currentTween = TweenService:Create(root, tweenInfo, goal)
+
+	hum.PlatformStand = true
+	for _, p in ipairs(char:GetDescendants()) do
+		if p:IsA("BasePart") then
+			p.CanCollide = false
+		end
+	end
+
+	currentTween:Play()
+	currentTween.Completed:Wait()
+	currentTween = nil
+
+	task.wait(0.09)
+
+	hum.PlatformStand = false
+	for _, p in ipairs(char:GetDescendants()) do
+		if p:IsA("BasePart") then
+			p.CanCollide = true
+		end
+	end
+
+	return true
+end
