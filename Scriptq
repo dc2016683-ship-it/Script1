@@ -1,5 +1,5 @@
--- OFFICIAL COIN FARM (beta 2.1)
--- Surface chasing (no underfloor) + Anti-fling + Mejor detección MM2
+-- OFFICIAL COIN FARM (beta 2.2)
+-- Surface chasing + Speed Boost + Anti-fling
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -39,12 +39,12 @@ title.TextSize = 17
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = frame
 
--- Mini texto beta 2.1
+-- Mini texto beta 2.2
 local betaLabel = Instance.new("TextLabel")
 betaLabel.Size = UDim2.fromOffset(55, 16)
 betaLabel.Position = UDim2.fromOffset(12, 32)
 betaLabel.BackgroundTransparency = 1
-betaLabel.Text = "beta 2.1"
+betaLabel.Text = "beta 2.2"
 betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
 betaLabel.Font = Enum.Font.Gotham
 betaLabel.TextSize = 11
@@ -173,7 +173,7 @@ minimize.MouseButton1Click:Connect(function()
 end)
 
 ------------------------------------------------
--- FARM LOGIC (beta 2.1 - Surface chasing)
+-- FARM LOGIC (beta 2.2)
 ------------------------------------------------
 
 local running = false
@@ -182,7 +182,7 @@ local farmThread = nil
 local COINS_BEFORE_REST = 40
 local REST_SECONDS = 4
 local MAX_SCAN_RADIUS = 220
-local WALK_SPEED = 28          -- velocidad al perseguir
+local WALK_SPEED = 42          -- ← BOOST de velocidad
 
 local function isSafeVec3(v)
 	return typeof(v) == "Vector3"
@@ -208,7 +208,7 @@ local function cleanupMovement()
 
 	if hum then
 		hum.PlatformStand = false
-		hum.WalkSpeed = 16 -- velocidad normal
+		hum.WalkSpeed = 16
 	end
 
 	zeroVelocity(root)
@@ -242,7 +242,6 @@ local function isValidCoin(obj, originPos)
 
 	local name = obj.Name:lower()
 	
-	-- Detección específica para Murder Mystery
 	local isCoin = name == "coin" 
 		or name:find("coin") 
 		or name:find("money") 
@@ -302,32 +301,28 @@ local function moveToCoin(part)
 
 	zeroVelocity(root)
 
-	-- Subir velocidad temporalmente
 	hum.WalkSpeed = WALK_SPEED
 	hum.PlatformStand = false
 
-	-- Mover hacia la moneda
 	hum:MoveTo(part.Position)
 
-	-- Esperar a que llegue o se cancele
 	local startTime = tick()
 	local reached = false
 
-	while running and tick() - startTime < 6 do
+	while running and tick() - startTime < 5.5 do
 		if not part or not part.Parent then break end
 		
 		local dist = (root.Position - part.Position).Magnitude
-		if dist < 6 then
+		if dist < 6.5 then
 			reached = true
 			break
 		end
 
-		-- Si se queda trabado, forzar un poco
-		if tick() - startTime > 2.5 and dist > 12 then
+		if tick() - startTime > 2 then
 			hum:MoveTo(part.Position)
 		end
 
-		task.wait(0.15)
+		task.wait(0.12)
 	end
 
 	zeroVelocity(root)
@@ -379,7 +374,7 @@ local function startFarm()
 							local success = moveToCoin(entry.part)
 							if success then
 								coinsInBatch = coinsInBatch + 1
-								task.wait(0.2)
+								task.wait(0.18)
 
 								if coinsInBatch >= COINS_BEFORE_REST then
 									coinsInBatch = 0
