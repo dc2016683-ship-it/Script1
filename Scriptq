@@ -1,5 +1,5 @@
--- OFFICIAL COIN FARM (beta 3.0)
--- Speed 50 + Noclip + Knockclip + Anti-Void Teleport + Recolección agresiva
+-- OFFICIAL COIN FARM (beta 3.1)
+-- Teleport to coins + Speed 50 + Noclip + Knockclip + Anti-Void
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -44,7 +44,7 @@ local betaLabel = Instance.new("TextLabel")
 betaLabel.Size = UDim2.fromOffset(55, 16)
 betaLabel.Position = UDim2.fromOffset(12, 32)
 betaLabel.BackgroundTransparency = 1
-betaLabel.Text = "beta 3.0"
+betaLabel.Text = "beta 3.1"
 betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
 betaLabel.Font = Enum.Font.Gotham
 betaLabel.TextSize = 11
@@ -175,9 +175,9 @@ local lastSafePosition = nil
 
 local COINS_BEFORE_REST = 35
 local REST_SECONDS = 3
-local MAX_SCAN_RADIUS = 250
+local MAX_SCAN_RADIUS = 300
 local WALK_SPEED = 50
-local VOID_Y = -25          -- Si caes debajo de esto, te teletransporta
+local VOID_Y = -25
 
 local function cleanupConnections()
 	for _, conn in pairs(connections) do
@@ -221,17 +221,15 @@ local function checkVoid()
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 
-	-- Guardar posición segura
 	if root.Position.Y > 5 then
 		lastSafePosition = root.Position
 	end
 
-	-- Si se cayó al vacío
 	if root.Position.Y < VOID_Y then
 		if lastSafePosition then
 			root.CFrame = CFrame.new(lastSafePosition + Vector3.new(0, 6, 0))
 			zeroVelocity(root)
-			status.Text = "Estado: Anti-Void activado"
+			status.Text = "Estado: Anti-Void"
 		end
 	end
 end
@@ -239,15 +237,10 @@ end
 local function startForces()
 	cleanupConnections()
 
-	connections.speed1 = RunService.Heartbeat:Connect(function()
+	connections.speed = RunService.Heartbeat:Connect(function()
 		if running then
 			forceSpeed()
 			checkVoid()
-		end
-	end)
-	connections.speed2 = RunService.Stepped:Connect(function()
-		if running then
-			forceSpeed()
 			setNoclip(true)
 		end
 	end)
@@ -313,53 +306,29 @@ local function collectCoins()
 	return found
 end
 
-local function moveToCoin(part)
+local function teleportToCoin(part)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return false end
 	if not part or not part.Parent then return false end
 
+	-- Teleport directo a la moneda
+	local targetPos = part.Position + Vector3.new(0, 1.5, 0)
+	root.CFrame = CFrame.new(targetPos)
 	zeroVelocity(root)
-	forceSpeed()
 	setNoclip(true)
+	forceSpeed()
 
-	local start = tick()
-
-	-- Acercarse
-	while running and tick() - start < 4.5 do
-		if not part or not part.Parent then return false end
-
-		forceSpeed()
-		setNoclip(true)
-		checkVoid()
-
-		local dist = (root.Position - part.Position).Magnitude
-		if dist < 6 then
-			break
-		end
-
-		hum:MoveTo(part.Position)
-		task.wait(0.07)
+	-- Pequeñas correcciones para asegurar el toque
+	for i = 1, 4 do
+		if not part or not part.Parent then break end
+		root.CFrame = CFrame.new(part.Position + Vector3.new(0, 1.2, 0))
+		zeroVelocity(root)
+		task.wait(0.06)
 	end
 
-	-- Forzar recolección
-	if part and part.Parent then
-		for i = 1, 5 do
-			if not running or not part or not part.Parent then break end
-
-			local target = part.Position + Vector3.new(0, 1.3, 0)
-			root.CFrame = CFrame.new(target)
-			zeroVelocity(root)
-			forceSpeed()
-			setNoclip(true)
-
-			task.wait(0.08)
-		end
-	end
-
-	zeroVelocity(root)
-	task.wait(0.09)
+	task.wait(0.1)
 	return true
 end
 
@@ -397,14 +366,14 @@ local function startFarm()
 				if #coins == 0 then
 					batch = 0
 					status.Text = "Estado: Esperando monedas... (0)"
-					task.wait(0.6)
+					task.wait(0.5)
 				else
 					for _, entry in ipairs(coins) do
 						if not running then break end
 						if entry.part and entry.part.Parent then
-							status.Text = "Estado: Recolectando (" .. (batch + 1) .. "/" .. COINS_BEFORE_REST .. ") | " .. #coins
+							status.Text = "Estado: Teleport (" .. (batch + 1) .. "/" .. COINS_BEFORE_REST .. ") | " .. #coins
 
-							local ok = moveToCoin(entry.part)
+							local ok = teleportToCoin(entry.part)
 							if ok then
 								batch += 1
 								task.wait(0.12)
@@ -418,7 +387,7 @@ local function startFarm()
 					end
 				end
 			end
-			task.wait(0.05)
+			task.wait(0.04)
 		end
 
 		stopForces()
