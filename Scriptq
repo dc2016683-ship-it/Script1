@@ -1,5 +1,5 @@
--- OFFICIAL COIN FARM (beta 2.2)
--- Surface chasing + Speed Boost + Anti-fling
+-- OFFICIAL COIN FARM (beta 2.3)
+-- Surface chasing + Speed Boost 60 + Anti-fling
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -39,12 +39,12 @@ title.TextSize = 17
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = frame
 
--- Mini texto beta 2.2
+-- Mini texto beta 2.3
 local betaLabel = Instance.new("TextLabel")
 betaLabel.Size = UDim2.fromOffset(55, 16)
 betaLabel.Position = UDim2.fromOffset(12, 32)
 betaLabel.BackgroundTransparency = 1
-betaLabel.Text = "beta 2.2"
+betaLabel.Text = "beta 2.3"
 betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
 betaLabel.Font = Enum.Font.Gotham
 betaLabel.TextSize = 11
@@ -173,7 +173,7 @@ minimize.MouseButton1Click:Connect(function()
 end)
 
 ------------------------------------------------
--- FARM LOGIC (beta 2.2)
+-- FARM LOGIC (beta 2.3)
 ------------------------------------------------
 
 local running = false
@@ -182,7 +182,7 @@ local farmThread = nil
 local COINS_BEFORE_REST = 40
 local REST_SECONDS = 4
 local MAX_SCAN_RADIUS = 220
-local WALK_SPEED = 42          -- ← BOOST de velocidad
+local WALK_SPEED = 60          -- ← Velocidad 60
 
 local function isSafeVec3(v)
 	return typeof(v) == "Vector3"
@@ -309,20 +309,20 @@ local function moveToCoin(part)
 	local startTime = tick()
 	local reached = false
 
-	while running and tick() - startTime < 5.5 do
+	while running and tick() - startTime < 5 do
 		if not part or not part.Parent then break end
 		
 		local dist = (root.Position - part.Position).Magnitude
-		if dist < 6.5 then
+		if dist < 7 then
 			reached = true
 			break
 		end
 
-		if tick() - startTime > 2 then
+		if tick() - startTime > 1.8 then
 			hum:MoveTo(part.Position)
 		end
 
-		task.wait(0.12)
+		task.wait(0.1)
 	end
 
 	zeroVelocity(root)
@@ -374,7 +374,7 @@ local function startFarm()
 							local success = moveToCoin(entry.part)
 							if success then
 								coinsInBatch = coinsInBatch + 1
-								task.wait(0.18)
+								task.wait(0.15)
 
 								if coinsInBatch >= COINS_BEFORE_REST then
 									coinsInBatch = 0
