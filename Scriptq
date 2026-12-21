@@ -1,5 +1,5 @@
--- OFFICIAL COIN FARM (beta 2.4)
--- Surface chasing + Speed Force 60 (no se resetea)
+-- OFFICIAL COIN FARM (beta 2.6)
+-- Surface chasing + Speed 100 + Noclip + Knockclip
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -39,12 +39,12 @@ title.TextSize = 17
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = frame
 
--- Mini texto beta 2.4
+-- Mini texto beta 2.6
 local betaLabel = Instance.new("TextLabel")
 betaLabel.Size = UDim2.fromOffset(55, 16)
 betaLabel.Position = UDim2.fromOffset(12, 32)
 betaLabel.BackgroundTransparency = 1
-betaLabel.Text = "beta 2.4"
+betaLabel.Text = "beta 2.6"
 betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
 betaLabel.Font = Enum.Font.Gotham
 betaLabel.TextSize = 11
@@ -173,17 +173,18 @@ minimize.MouseButton1Click:Connect(function()
 end)
 
 ------------------------------------------------
--- FARM LOGIC (beta 2.4) - Speed Force
+-- FARM LOGIC (beta 2.6) - Noclip + Knockclip
 ------------------------------------------------
 
 local running = false
 local farmThread = nil
 local speedConnection = nil
+local noclipConnection = nil
 
 local COINS_BEFORE_REST = 40
 local REST_SECONDS = 4
 local MAX_SCAN_RADIUS = 220
-local WALK_SPEED = 60
+local WALK_SPEED = 100
 
 local function isSafeVec3(v)
 	return typeof(v) == "Vector3"
@@ -207,6 +208,34 @@ local function forceSpeed()
 	if hum and hum.Health > 0 then
 		hum.WalkSpeed = WALK_SPEED
 	end
+end
+
+local function setNoclip(state)
+	local char = player.Character
+	if not char then return end
+
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CanCollide = not state
+		end
+	end
+end
+
+local function startNoclip()
+	if noclipConnection then return end
+	noclipConnection = RunService.Stepped:Connect(function()
+		if running then
+			setNoclip(true) -- Noclip + Knockclip activo
+		end
+	end)
+end
+
+local function stopNoclip()
+	if noclipConnection then
+		noclipConnection:Disconnect()
+		noclipConnection = nil
+	end
+	setNoclip(false)
 end
 
 local function startSpeedForce()
@@ -334,28 +363,41 @@ local function moveToCoin(part)
 	zeroVelocity(root)
 	hum.PlatformStand = false
 	forceSpeed()
-
-	hum:MoveTo(part.Position)
+	setNoclip(true)
 
 	local startTime = tick()
 	local reached = false
 
-	while running and tick() - startTime < 5 do
+	while running and tick() - startTime < 6 do
 		if not part or not part.Parent then break end
-		
-		forceSpeed() -- forzar velocidad constantemente
+
+		forceSpeed()
+		setNoclip(true)
 
 		local dist = (root.Position - part.Position).Magnitude
-		if dist < 7 then
+
+		if dist < 3.5 then
 			reached = true
 			break
 		end
 
-		if tick() - startTime > 1.5 then
-			hum:MoveTo(part.Position)
-		end
+		hum:MoveTo(part.Position)
+		task.wait(0.08)
+	end
 
-		task.wait(0.1)
+	-- Empujón final si se queda corto
+	if not reached and part and part.Parent then
+		local finalDist = (root.Position - part.Position).Magnitude
+		if finalDist < 9 then
+			local direction = (part.Position - root.Position)
+			if direction.Magnitude > 0.1 then
+				direction = direction.Unit
+				root.CFrame = root.CFrame + direction * 2.8
+				zeroVelocity(root)
+				task.wait(0.1)
+				reached = true
+			end
+		end
 	end
 
 	zeroVelocity(root)
@@ -374,7 +416,8 @@ end
 local function startFarm()
 	if farmThread then return end
 
-	startSpeedForce() -- empieza a forzar la velocidad
+	startSpeedForce()
+	startNoclip()
 
 	farmThread = task.spawn(function()
 		local coinsInBatch = 0
@@ -390,6 +433,7 @@ local function startFarm()
 			else
 				zeroVelocity(root)
 				forceSpeed()
+				setNoclip(true)
 
 				local entries = collectRoundCoins()
 
@@ -425,6 +469,7 @@ local function startFarm()
 
 		cleanupMovement()
 		stopSpeedForce()
+		stopNoclip()
 		farmThread = nil
 		status.Text = "Estado: Desactivado"
 	end)
@@ -441,6 +486,7 @@ stopBtn.MouseButton1Click:Connect(function()
 	running = false
 	cleanupMovement()
 	stopSpeedForce()
+	stopNoclip()
 	status.Text = "Estado: Desactivado"
 end)
 
@@ -448,10 +494,12 @@ close.MouseButton1Click:Connect(function()
 	running = false
 	cleanupMovement()
 	stopSpeedForce()
+	stopNoclip()
 	gui:Destroy()
 end)
 
 player.CharacterRemoving:Connect(function()
 	cleanupMovement()
 	stopSpeedForce()
+	stopNoclip()
 end)
