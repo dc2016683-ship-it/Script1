@@ -1,4 +1,4 @@
--- OFFICIAL COIN FARM (Standalone + Stealthier UI)
+-- OFFICIAL COIN FARM (Safe Position Guard + Stealthier UI)
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -10,11 +10,21 @@ if not playerGui then return end
 
 local rng = Random.new()
 
+local function isValidNumber(n)
+	return type(n) == "number" and n == n and math.abs(n) < 1e6
+end
+
+local function isValidVector3(v)
+	return typeof(v) == "Vector3"
+		and isValidNumber(v.X)
+		and isValidNumber(v.Y)
+		and isValidNumber(v.Z)
+		and v.Magnitude < 1e6
+end
+
 local function randName(prefix)
 	return prefix .. "_" .. tostring(rng:NextInteger(100000, 999999))
 end
-
-local guiTag = randName("ui")
 
 -- Limpia instancias previas marcadas si re-ejecutas
 for _, child in ipairs(playerGui:GetChildren()) do
@@ -129,7 +139,9 @@ end)
 UserInputService.InputChanged:Connect(function(input)
 	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - dragStart
-		frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		if isValidNumber(delta.X) and isValidNumber(delta.Y) then
+			frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
 	end
 end)
 
@@ -162,7 +174,9 @@ end)
 UserInputService.InputChanged:Connect(function(input)
 	if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - resizeStart
-		frame.Size = UDim2.fromOffset(math.max(250, originalSize.X.Offset + delta.X), math.max(190, originalSize.Y.Offset + delta.Y))
+		if isValidNumber(delta.X) and isValidNumber(delta.Y) then
+			frame.Size = UDim2.fromOffset(math.max(250, originalSize.X.Offset + delta.X), math.max(190, originalSize.Y.Offset + delta.Y))
+		end
 	end
 end)
 
@@ -267,12 +281,13 @@ local function isValidCoin(obj, originPos)
 
 	local part = getCoinPart(obj)
 	if not part or not part:IsA("BasePart") then return false end
+	if not isValidVector3(part.Position) then return false end
 
 	local maxSize = math.max(part.Size.X, part.Size.Y, part.Size.Z)
-	if maxSize > 14 or part.Transparency >= 0.9 then return false end
+	if not isValidNumber(maxSize) or maxSize > 14 or part.Transparency >= 0.9 then return false end
 
 	local dist = (part.Position - originPos).Magnitude
-	if dist > MAX_SCAN_RADIUS then return false end
+	if not isValidNumber(dist) or dist > MAX_SCAN_RADIUS then return false end
 
 	local hasTouch = part:FindFirstChildOfClass("TouchTransmitter") ~= nil
 	local nameMatch = name:find("coin") or name:find("money") or name:find("cash") or name == "coinserver"
@@ -287,7 +302,7 @@ end
 local function collectRoundCoins()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then return {} end
+	if not root or not isValidVector3(root.Position) then return {} end
 
 	local originPos = root.Position
 	local found = {}
@@ -318,20 +333,28 @@ local function moveToCoin(part, mySession)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return false end
 	if not running or mySession ~= sessionId then return false end
+	if not part or not part.Parent or not isValidVector3(part.Position) then return false end
+	if not isValidVector3(root.Position) then return false end
 
 	cleanupMovement()
 
 	local jitter = Vector3.new(rng:NextNumber(-0.6, 0.6), 2.1, rng:NextNumber(-0.6, 0.6))
 	local targetPos = part.Position + jitter
+	if not isValidVector3(targetPos) then return false end
+
 	local distance = (root.Position - targetPos).Magnitude
+	if not isValidNumber(distance) or distance > 5000 then return false end
 
 	local speed = rng:NextNumber(42, 58)
 	local travelTime = math.clamp(distance / speed, 0.35, 1.9)
 	local tweenInfo = TweenInfo.new(travelTime, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 
-	local tween = TweenService:Create(root, tweenInfo, { CFrame = CFrame.new(targetPos) })
-	currentTween = tween
+	local okCreate, tween = pcall(function()
+		return TweenService:Create(root, tweenInfo, { CFrame = CFrame.new(targetPos) })
+	end)
+	if not okCreate or not tween then return false end
 
+	currentTween = tween
 	setCharacterCollision(char, false)
 
 	local finished = false
@@ -339,10 +362,22 @@ local function moveToCoin(part, mySession)
 		finished = true
 	end)
 
-	tween:Play()
+	local okPlay = pcall(function()
+		tween:Play()
+	end)
+	if not okPlay then
+		conn:Disconnect()
+		cleanupMovement()
+		return false
+	end
 
 	while not finished do
-		if not running or mySession ~= sessionId or not part.Parent or hum.Health <= 0 then
+		if not running
+			or mySession ~= sessionId
+			or not part.Parent
+			or not isValidVector3(part.Position)
+			or hum.Health <= 0
+		then
 			pcall(function() tween:Cancel() end)
 			break
 		end
@@ -380,8 +415,9 @@ local function startFarm()
 		while running and mySession == sessionId do
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local root = char and char:FindFirstChild("HumanoidRootPart")
 
-			if not char or not hum or hum.Health <= 0 then
+			if not char or not hum or hum.Health <= 0 or not root or not isValidVector3(root.Position) then
 				status.Text = "Estado: Esperando personaje..."
 				task.wait(1)
 			else
@@ -396,7 +432,7 @@ local function startFarm()
 					for _, entry in ipairs(entries) do
 						if not running or mySession ~= sessionId then break end
 
-						if entry.part and entry.part.Parent then
+						if entry.part and entry.part.Parent and isValidVector3(entry.part.Position) then
 							status.Text = ("Estado: Moviendo (%d/%d)"):format(coinsInBatch + 1, COINS_BEFORE_REST)
 
 							local success = moveToCoin(entry.part, mySession)
