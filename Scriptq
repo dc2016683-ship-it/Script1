@@ -1,6 +1,6 @@
 -- OFFICIAL COIN FARM (Slower + Stable)
 -- Round-aware + Smooth travel + Rest every 35 coins
--- Underfloor prone movement (just below floor)
+-- Underfloor prone movement (lower + speed 20)
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -172,8 +172,9 @@ local COINS_BEFORE_REST = 35
 local REST_SECONDS = 5
 local MAX_SCAN_RADIUS = 185
 
--- Just beneath the floor surface (tweak between 2.5 and 4.5 if needed)
-local UNDERFLOOR_OFFSET = -3.2
+-- Lower beneath the floor surface + slower speed (20 studs/s)
+local UNDERFLOOR_OFFSET = -5.2
+local FARM_SPEED = 20
 
 local function isSafeVec3(v)
 	return typeof(v) == "Vector3"
@@ -318,7 +319,7 @@ local function moveToCoin(part)
 		currentTween = nil
 	end
 
-	-- Right beneath the floor line, not deep into the void
+	-- Lower beneath the floor line, still above void
 	local targetPos = Vector3.new(part.Position.X, part.Position.Y + UNDERFLOOR_OFFSET, part.Position.Z)
 	if not isSafeVec3(targetPos) then return false end
 
@@ -329,16 +330,16 @@ local function moveToCoin(part)
 
 	if distance < 7 then
 		root.CFrame = proneCF
-		task.wait(0.1)
+		task.wait(0.12)
 		return true
 	end
 
-	-- Slower speed
-	local travelTime = math.clamp(distance / 60, 0.5, 1.7)
+	-- Speed ~20 studs/s
+	local travelTime = math.clamp(distance / FARM_SPEED, 0.6, 8.0)
 
 	local tweenInfo = TweenInfo.new(
 		travelTime,
-		Enum.EasingStyle.Quad,
+		Enum.EasingStyle.Linear,
 		Enum.EasingDirection.Out
 	)
 
@@ -355,7 +356,7 @@ local function moveToCoin(part)
 	currentTween.Completed:Wait()
 	currentTween = nil
 
-	task.wait(0.1)
+	task.wait(0.12)
 
 	hum.PlatformStand = false
 	for _, p in ipairs(char:GetDescendants()) do
@@ -407,7 +408,7 @@ local function startFarm()
 							local success = moveToCoin(entry.part)
 							if success then
 								coinsInBatch = coinsInBatch + 1
-								task.wait(0.13)
+								task.wait(0.15)
 
 								if coinsInBatch >= COINS_BEFORE_REST then
 									coinsInBatch = 0
