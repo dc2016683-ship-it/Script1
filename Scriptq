@@ -1,5 +1,5 @@
--- OFFICIAL COIN FARM (beta 2.3)
--- Surface chasing + Speed Boost 60 + Anti-fling
+-- OFFICIAL COIN FARM (beta 2.4)
+-- Surface chasing + Speed Force 60 (no se resetea)
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -39,12 +39,12 @@ title.TextSize = 17
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = frame
 
--- Mini texto beta 2.3
+-- Mini texto beta 2.4
 local betaLabel = Instance.new("TextLabel")
 betaLabel.Size = UDim2.fromOffset(55, 16)
 betaLabel.Position = UDim2.fromOffset(12, 32)
 betaLabel.BackgroundTransparency = 1
-betaLabel.Text = "beta 2.3"
+betaLabel.Text = "beta 2.4"
 betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
 betaLabel.Font = Enum.Font.Gotham
 betaLabel.TextSize = 11
@@ -173,16 +173,17 @@ minimize.MouseButton1Click:Connect(function()
 end)
 
 ------------------------------------------------
--- FARM LOGIC (beta 2.3)
+-- FARM LOGIC (beta 2.4) - Speed Force
 ------------------------------------------------
 
 local running = false
 local farmThread = nil
+local speedConnection = nil
 
 local COINS_BEFORE_REST = 40
 local REST_SECONDS = 4
 local MAX_SCAN_RADIUS = 220
-local WALK_SPEED = 60          -- ← Velocidad 60
+local WALK_SPEED = 60
 
 local function isSafeVec3(v)
 	return typeof(v) == "Vector3"
@@ -199,6 +200,38 @@ local function zeroVelocity(root)
 	end
 end
 
+local function forceSpeed()
+	local char = player.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Health > 0 then
+		hum.WalkSpeed = WALK_SPEED
+	end
+end
+
+local function startSpeedForce()
+	if speedConnection then return end
+	speedConnection = RunService.Heartbeat:Connect(function()
+		if running then
+			forceSpeed()
+		end
+	end)
+end
+
+local function stopSpeedForce()
+	if speedConnection then
+		speedConnection:Disconnect()
+		speedConnection = nil
+	end
+	local char = player.Character
+	if char then
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.WalkSpeed = 16
+		end
+	end
+end
+
 local function cleanupMovement()
 	local char = player.Character
 	if not char then return end
@@ -208,7 +241,6 @@ local function cleanupMovement()
 
 	if hum then
 		hum.PlatformStand = false
-		hum.WalkSpeed = 16
 	end
 
 	zeroVelocity(root)
@@ -300,9 +332,8 @@ local function moveToCoin(part)
 	if not part or not part.Parent or not isSafeVec3(part.Position) then return false end
 
 	zeroVelocity(root)
-
-	hum.WalkSpeed = WALK_SPEED
 	hum.PlatformStand = false
+	forceSpeed()
 
 	hum:MoveTo(part.Position)
 
@@ -312,13 +343,15 @@ local function moveToCoin(part)
 	while running and tick() - startTime < 5 do
 		if not part or not part.Parent then break end
 		
+		forceSpeed() -- forzar velocidad constantemente
+
 		local dist = (root.Position - part.Position).Magnitude
 		if dist < 7 then
 			reached = true
 			break
 		end
 
-		if tick() - startTime > 1.8 then
+		if tick() - startTime > 1.5 then
 			hum:MoveTo(part.Position)
 		end
 
@@ -326,8 +359,6 @@ local function moveToCoin(part)
 	end
 
 	zeroVelocity(root)
-	hum.WalkSpeed = 16
-
 	return reached
 end
 
@@ -343,6 +374,8 @@ end
 local function startFarm()
 	if farmThread then return end
 
+	startSpeedForce() -- empieza a forzar la velocidad
+
 	farmThread = task.spawn(function()
 		local coinsInBatch = 0
 
@@ -356,6 +389,7 @@ local function startFarm()
 				task.wait(1)
 			else
 				zeroVelocity(root)
+				forceSpeed()
 
 				local entries = collectRoundCoins()
 
@@ -390,6 +424,7 @@ local function startFarm()
 		end
 
 		cleanupMovement()
+		stopSpeedForce()
 		farmThread = nil
 		status.Text = "Estado: Desactivado"
 	end)
@@ -405,15 +440,18 @@ end)
 stopBtn.MouseButton1Click:Connect(function()
 	running = false
 	cleanupMovement()
+	stopSpeedForce()
 	status.Text = "Estado: Desactivado"
 end)
 
 close.MouseButton1Click:Connect(function()
 	running = false
 	cleanupMovement()
+	stopSpeedForce()
 	gui:Destroy()
 end)
 
 player.CharacterRemoving:Connect(function()
 	cleanupMovement()
+	stopSpeedForce()
 end)
