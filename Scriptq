@@ -1,17 +1,188 @@
+-- OFFICIAL COIN FARM (beta 2.1)
+-- Surface chasing (no underfloor) + Anti-fling + Mejor detección MM2
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "OfficialCoinFarm"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(300, 210)
+frame.Position = UDim2.new(0.5, -150, 0.5, -105)
+frame.BackgroundColor3 = Color3.fromRGB(18, 20, 29)
+frame.Active = true
+frame.Parent = gui
+
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(40, 130, 255)
+stroke.Thickness = 2
+stroke.Parent = frame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -80, 0, 45)
+title.Position = UDim2.fromOffset(12, 0)
+title.BackgroundTransparency = 1
+title.Text = "OFFICIAL COIN FARM"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 17
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+-- Mini texto beta 2.1
+local betaLabel = Instance.new("TextLabel")
+betaLabel.Size = UDim2.fromOffset(55, 16)
+betaLabel.Position = UDim2.fromOffset(12, 32)
+betaLabel.BackgroundTransparency = 1
+betaLabel.Text = "beta 2.1"
+betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
+betaLabel.Font = Enum.Font.Gotham
+betaLabel.TextSize = 11
+betaLabel.TextXAlignment = Enum.TextXAlignment.Left
+betaLabel.Parent = frame
+
+local minimize = Instance.new("TextButton")
+minimize.Size = UDim2.fromOffset(30, 30)
+minimize.Position = UDim2.new(1, -70, 0, 8)
+minimize.Text = "-"
+minimize.TextSize = 22
+minimize.BackgroundColor3 = Color3.fromRGB(40, 45, 60)
+minimize.TextColor3 = Color3.new(1, 1, 1)
+minimize.Parent = frame
+Instance.new("UICorner", minimize).CornerRadius = UDim.new(0, 6)
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(30, 30)
+close.Position = UDim2.new(1, -35, 0, 8)
+close.Text = "X"
+close.BackgroundColor3 = Color3.fromRGB(180, 45, 55)
+close.TextColor3 = Color3.new(1, 1, 1)
+close.Parent = frame
+Instance.new("UICorner", close).CornerRadius = UDim.new(0, 6)
+
+local function makeButton(text, y, color)
+	local button = Instance.new("TextButton")
+	button.Size = UDim2.new(0.8, 0, 0, 42)
+	button.Position = UDim2.new(0.1, 0, 0, y)
+	button.BackgroundColor3 = color
+	button.Text = text
+	button.TextColor3 = Color3.new(1, 1, 1)
+	button.Font = Enum.Font.GothamBold
+	button.TextSize = 15
+	button.Parent = frame
+	Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
+	return button
+end
+
+local startBtn = makeButton("EMPEZAR", 65, Color3.fromRGB(35, 120, 255))
+local stopBtn = makeButton("DETENER", 115, Color3.fromRGB(190, 50, 60))
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, 0, 0, 25)
+status.Position = UDim2.new(0, 0, 0, 165)
+status.BackgroundTransparency = 1
+status.Text = "Estado: Desactivado"
+status.TextColor3 = Color3.fromRGB(180, 180, 190)
+status.Font = Enum.Font.Gotham
+status.TextSize = 12
+status.Parent = frame
+
+-- Drag
+local dragging, dragStart, startPos = false, nil, nil
+
+title.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = frame.Position
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+-- Resize
+local resize = Instance.new("TextButton")
+resize.Size = UDim2.fromOffset(22, 22)
+resize.Position = UDim2.new(1, -22, 1, -22)
+resize.BackgroundColor3 = Color3.fromRGB(40, 130, 255)
+resize.Text = "◢"
+resize.TextColor3 = Color3.new(1, 1, 1)
+resize.Parent = frame
+
+local resizing, resizeStart, originalSize = false, nil, nil
+
+resize.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		resizing = true
+		resizeStart = input.Position
+		originalSize = frame.Size
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - resizeStart
+		frame.Size = UDim2.fromOffset(math.max(250, originalSize.X.Offset + delta.X), math.max(190, originalSize.Y.Offset + delta.Y))
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		resizing = false
+	end
+end)
+
+-- Minimize
+local minimized = false
+local savedSize = frame.Size
+
+minimize.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	if minimized then
+		savedSize = frame.Size
+		frame.Size = UDim2.fromOffset(frame.Size.X.Offset, 45)
+	else
+		frame.Size = savedSize
+	end
+	startBtn.Visible = not minimized
+	stopBtn.Visible = not minimized
+	status.Visible = not minimized
+	resize.Visible = not minimized
+	betaLabel.Visible = not minimized
+end)
+
 ------------------------------------------------
--- FARM LOGIC (versión anti-fling)
+-- FARM LOGIC (beta 2.1 - Surface chasing)
 ------------------------------------------------
 
 local running = false
 local farmThread = nil
-local currentTween = nil
 
-local COINS_BEFORE_REST = 35
-local REST_SECONDS = 5
-local MAX_SCAN_RADIUS = 185
-
-local UNDERFLOOR_OFFSET = -4.8   -- un poco menos agresivo
-local FARM_SPEED = 18           -- un poco más lento = más estable
+local COINS_BEFORE_REST = 40
+local REST_SECONDS = 4
+local MAX_SCAN_RADIUS = 220
+local WALK_SPEED = 28          -- velocidad al perseguir
 
 local function isSafeVec3(v)
 	return typeof(v) == "Vector3"
@@ -29,13 +200,6 @@ local function zeroVelocity(root)
 end
 
 local function cleanupMovement()
-	if currentTween then
-		pcall(function()
-			currentTween:Cancel()
-		end)
-		currentTween = nil
-	end
-
 	local char = player.Character
 	if not char then return end
 
@@ -44,29 +208,17 @@ local function cleanupMovement()
 
 	if hum then
 		hum.PlatformStand = false
+		hum.WalkSpeed = 16 -- velocidad normal
 	end
 
 	zeroVelocity(root)
-
-	if root then
-		for _, name in ipairs({ "FarmVelocity", "FarmAttachment" }) do
-			local obj = root:FindFirstChild(name)
-			if obj then obj:Destroy() end
-		end
-	end
-
-	for _, part in ipairs(char:GetDescendants()) do
-		if part:IsA("BasePart") then
-			part.CanCollide = true
-		end
-	end
 end
 
 local function isLobbyOrSpawn(obj)
 	local current = obj
 	while current and current ~= workspace do
 		local n = current.Name:lower()
-		if n:find("lobby") or n:find("spawn") or n:find("menu") then
+		if n:find("lobby") or n:find("spawn") or n:find("menu") or n:find("shop") then
 			return true
 		end
 		current = current.Parent
@@ -89,28 +241,27 @@ local function isValidCoin(obj, originPos)
 	if player.Character and obj:IsDescendantOf(player.Character) then return false end
 
 	local name = obj.Name:lower()
-	if name:find("gui") or name:find("label") or name:find("button") or name:find("pad") or name:find("wall") then
-		return false
-	end
+	
+	-- Detección específica para Murder Mystery
+	local isCoin = name == "coin" 
+		or name:find("coin") 
+		or name:find("money") 
+		or name:find("cash")
+		or name == "coinserver"
+
+	if not isCoin then return false end
 
 	local part = getCoinPart(obj)
 	if not part or not part:IsA("BasePart") then return false end
 	if not isSafeVec3(part.Position) then return false end
 
 	local maxSize = math.max(part.Size.X, part.Size.Y, part.Size.Z)
-	if maxSize > 14 or part.Transparency >= 0.9 then return false end
+	if maxSize > 12 or part.Transparency >= 0.95 then return false end
 
 	local dist = (part.Position - originPos).Magnitude
 	if dist ~= dist or dist > MAX_SCAN_RADIUS then return false end
 
-	local hasTouch = part:FindFirstChildOfClass("TouchTransmitter") ~= nil
-	local nameMatch = name:find("coin") or name:find("money") or name:find("cash") or name == "coinserver"
-
-	if hasTouch or nameMatch then
-		return true, part, dist
-	end
-
-	return false
+	return true, part, dist
 end
 
 local function collectRoundCoins()
@@ -141,83 +292,48 @@ local function collectRoundCoins()
 	return found
 end
 
-local function buildProneCFrame(fromPos, targetPos)
-	local flatDir = Vector3.new(targetPos.X - fromPos.X, 0, targetPos.Z - fromPos.Z)
-	if flatDir.Magnitude < 0.05 then
-		flatDir = Vector3.new(0, 0, -1)
-	else
-		flatDir = flatDir.Unit
-	end
-	local lookCF = CFrame.lookAt(targetPos, targetPos + flatDir)
-	return lookCF * CFrame.Angles(math.rad(-90), 0, 0)
-end
-
 local function moveToCoin(part)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	
 	if not root or not hum or hum.Health <= 0 then return false end
 	if not part or not part.Parent or not isSafeVec3(part.Position) then return false end
-	if not isSafeVec3(root.Position) then return false end
 
-	if currentTween then
-		pcall(function()
-			currentTween:Cancel()
-		end)
-		currentTween = nil
-	end
-
-	-- Posición objetivo bajo el piso
-	local targetPos = Vector3.new(part.Position.X, part.Position.Y + UNDERFLOOR_OFFSET, part.Position.Z)
-	if not isSafeVec3(targetPos) then return false end
-
-	local distance = (root.Position - targetPos).Magnitude
-	if distance ~= distance or distance > 5000 then return false end
-
-	local proneCF = buildProneCFrame(root.Position, targetPos)
-
-	-- Siempre poner velocidad a cero antes de mover
 	zeroVelocity(root)
-	hum.PlatformStand = true
 
-	for _, p in ipairs(char:GetDescendants()) do
-		if p:IsA("BasePart") then
-			p.CanCollide = false
-		end
-	end
-
-	if distance < 6 then
-		root.CFrame = proneCF
-		zeroVelocity(root)
-		task.wait(0.15)
-	else
-		local travelTime = math.clamp(distance / FARM_SPEED, 0.7, 7.5)
-
-		local tweenInfo = TweenInfo.new(
-			travelTime,
-			Enum.EasingStyle.Linear,
-			Enum.EasingDirection.Out
-		)
-
-		currentTween = TweenService:Create(root, tweenInfo, { CFrame = proneCF })
-		currentTween:Play()
-		currentTween.Completed:Wait()
-		currentTween = nil
-
-		zeroVelocity(root)
-		task.wait(0.12)
-	end
-
-	-- Restaurar
+	-- Subir velocidad temporalmente
+	hum.WalkSpeed = WALK_SPEED
 	hum.PlatformStand = false
-	for _, p in ipairs(char:GetDescendants()) do
-		if p:IsA("BasePart") then
-			p.CanCollide = true
+
+	-- Mover hacia la moneda
+	hum:MoveTo(part.Position)
+
+	-- Esperar a que llegue o se cancele
+	local startTime = tick()
+	local reached = false
+
+	while running and tick() - startTime < 6 do
+		if not part or not part.Parent then break end
+		
+		local dist = (root.Position - part.Position).Magnitude
+		if dist < 6 then
+			reached = true
+			break
 		end
+
+		-- Si se queda trabado, forzar un poco
+		if tick() - startTime > 2.5 and dist > 12 then
+			hum:MoveTo(part.Position)
+		end
+
+		task.wait(0.15)
 	end
 
 	zeroVelocity(root)
-	return true
+	hum.WalkSpeed = 16
+
+	return reached
 end
 
 local function restCountdown(seconds)
@@ -244,7 +360,6 @@ local function startFarm()
 				status.Text = "Estado: Esperando personaje..."
 				task.wait(1)
 			else
-				-- Anti-fling constante
 				zeroVelocity(root)
 
 				local entries = collectRoundCoins()
@@ -252,19 +367,19 @@ local function startFarm()
 				if #entries == 0 then
 					coinsInBatch = 0
 					cleanupMovement()
-					status.Text = "Estado: Esperando monedas / ronda"
-					task.wait(0.8)
+					status.Text = "Estado: Esperando monedas..."
+					task.wait(0.7)
 				else
 					for _, entry in ipairs(entries) do
 						if not running then break end
 
 						if entry.part and entry.part.Parent then
-							status.Text = ("Estado: Moviendo (%d/%d)"):format(coinsInBatch + 1, COINS_BEFORE_REST)
+							status.Text = ("Estado: Persiguiendo (%d/%d)"):format(coinsInBatch + 1, COINS_BEFORE_REST)
 
 							local success = moveToCoin(entry.part)
 							if success then
 								coinsInBatch = coinsInBatch + 1
-								task.wait(0.18)
+								task.wait(0.2)
 
 								if coinsInBatch >= COINS_BEFORE_REST then
 									coinsInBatch = 0
@@ -276,7 +391,7 @@ local function startFarm()
 				end
 			end
 
-			task.wait(0.06)
+			task.wait(0.08)
 		end
 
 		cleanupMovement()
