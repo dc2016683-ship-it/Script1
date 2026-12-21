@@ -1,6 +1,7 @@
 -- OFFICIAL COIN FARM (Slower + Stable)
 -- Round-aware + Smooth travel + Rest every 35 coins
 -- Underfloor prone movement (lower + speed 20)
+-- beta 2.0
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -39,6 +40,18 @@ title.Font = Enum.Font.GothamBold
 title.TextSize = 17
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = frame
+
+-- Mini texto beta 2.0
+local betaLabel = Instance.new("TextLabel")
+betaLabel.Size = UDim2.fromOffset(55, 16)
+betaLabel.Position = UDim2.fromOffset(12, 32)
+betaLabel.BackgroundTransparency = 1
+betaLabel.Text = "beta 2.0"
+betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
+betaLabel.Font = Enum.Font.Gotham
+betaLabel.TextSize = 11
+betaLabel.TextXAlignment = Enum.TextXAlignment.Left
+betaLabel.Parent = frame
 
 local minimize = Instance.new("TextButton")
 minimize.Size = UDim2.fromOffset(30, 30)
@@ -158,6 +171,7 @@ minimize.MouseButton1Click:Connect(function()
 	stopBtn.Visible = not minimized
 	status.Visible = not minimized
 	resize.Visible = not minimized
+	betaLabel.Visible = not minimized
 end)
 
 ------------------------------------------------
