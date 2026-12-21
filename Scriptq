@@ -1,13 +1,15 @@
--- OFFICIAL COIN FARM (beta 2.6)
--- Surface chasing + Speed 100 + Noclip + Knockclip
+-- OFFICIAL COIN FARM (beta 2.7)
+-- Strong Speed Force 100 + Noclip + Knockclip + Better coin reach
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 
+--========================
+-- GUI
+--========================
 local gui = Instance.new("ScreenGui")
 gui.Name = "OfficialCoinFarm"
 gui.ResetOnSpawn = false
@@ -20,7 +22,6 @@ frame.Position = UDim2.new(0.5, -150, 0.5, -105)
 frame.BackgroundColor3 = Color3.fromRGB(18, 20, 29)
 frame.Active = true
 frame.Parent = gui
-
 Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
 
 local stroke = Instance.new("UIStroke")
@@ -39,12 +40,11 @@ title.TextSize = 17
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = frame
 
--- Mini texto beta 2.6
 local betaLabel = Instance.new("TextLabel")
 betaLabel.Size = UDim2.fromOffset(55, 16)
 betaLabel.Position = UDim2.fromOffset(12, 32)
 betaLabel.BackgroundTransparency = 1
-betaLabel.Text = "beta 2.6"
+betaLabel.Text = "beta 2.7"
 betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
 betaLabel.Font = Enum.Font.Gotham
 betaLabel.TextSize = 11
@@ -99,7 +99,6 @@ status.Parent = frame
 
 -- Drag
 local dragging, dragStart, startPos = false, nil, nil
-
 title.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = true
@@ -107,14 +106,12 @@ title.InputBegan:Connect(function(input)
 		startPos = frame.Position
 	end
 end)
-
 UserInputService.InputChanged:Connect(function(input)
 	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - dragStart
 		frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 	end
 end)
-
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = false
@@ -131,7 +128,6 @@ resize.TextColor3 = Color3.new(1, 1, 1)
 resize.Parent = frame
 
 local resizing, resizeStart, originalSize = false, nil, nil
-
 resize.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		resizing = true
@@ -139,14 +135,12 @@ resize.InputBegan:Connect(function(input)
 		originalSize = frame.Size
 	end
 end)
-
 UserInputService.InputChanged:Connect(function(input)
 	if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - resizeStart
 		frame.Size = UDim2.fromOffset(math.max(250, originalSize.X.Offset + delta.X), math.max(190, originalSize.Y.Offset + delta.Y))
 	end
 end)
-
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		resizing = false
@@ -156,7 +150,6 @@ end)
 -- Minimize
 local minimized = false
 local savedSize = frame.Size
-
 minimize.MouseButton1Click:Connect(function()
 	minimized = not minimized
 	if minimized then
@@ -172,24 +165,25 @@ minimize.MouseButton1Click:Connect(function()
 	betaLabel.Visible = not minimized
 end)
 
-------------------------------------------------
--- FARM LOGIC (beta 2.6) - Noclip + Knockclip
-------------------------------------------------
-
+--========================
+-- FARM LOGIC
+--========================
 local running = false
 local farmThread = nil
-local speedConnection = nil
-local noclipConnection = nil
+local connections = {}
 
 local COINS_BEFORE_REST = 40
 local REST_SECONDS = 4
-local MAX_SCAN_RADIUS = 220
+local MAX_SCAN_RADIUS = 230
 local WALK_SPEED = 100
 
-local function isSafeVec3(v)
-	return typeof(v) == "Vector3"
-		and v.X == v.X and v.Y == v.Y and v.Z == v.Z
-		and math.abs(v.X) < 1e5 and math.abs(v.Y) < 1e5 and math.abs(v.Z) < 1e5
+local function cleanupConnections()
+	for _, conn in pairs(connections) do
+		if conn then
+			conn:Disconnect()
+		end
+	end
+	table.clear(connections)
 end
 
 local function zeroVelocity(root)
@@ -201,57 +195,47 @@ local function zeroVelocity(root)
 	end
 end
 
+local function setNoclip(enabled)
+	local char = player.Character
+	if not char then return end
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.CanCollide = not enabled
+		end
+	end
+end
+
 local function forceSpeed()
 	local char = player.Character
 	if not char then return end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if hum and hum.Health > 0 then
 		hum.WalkSpeed = WALK_SPEED
+		hum.JumpPower = 50
 	end
 end
 
-local function setNoclip(state)
-	local char = player.Character
-	if not char then return end
+local function startForces()
+	cleanupConnections()
 
-	for _, part in ipairs(char:GetDescendants()) do
-		if part:IsA("BasePart") then
-			part.CanCollide = not state
-		end
-	end
-end
+	-- Strong speed force (both Heartbeat + Stepped)
+	connections.speed1 = RunService.Heartbeat:Connect(function()
+		if running then forceSpeed() end
+	end)
+	connections.speed2 = RunService.Stepped:Connect(function()
+		if running then forceSpeed() end
+	end)
 
-local function startNoclip()
-	if noclipConnection then return end
-	noclipConnection = RunService.Stepped:Connect(function()
-		if running then
-			setNoclip(true) -- Noclip + Knockclip activo
-		end
+	-- Noclip + Knockclip
+	connections.noclip = RunService.Stepped:Connect(function()
+		if running then setNoclip(true) end
 	end)
 end
 
-local function stopNoclip()
-	if noclipConnection then
-		noclipConnection:Disconnect()
-		noclipConnection = nil
-	end
+local function stopForces()
+	cleanupConnections()
 	setNoclip(false)
-end
 
-local function startSpeedForce()
-	if speedConnection then return end
-	speedConnection = RunService.Heartbeat:Connect(function()
-		if running then
-			forceSpeed()
-		end
-	end)
-end
-
-local function stopSpeedForce()
-	if speedConnection then
-		speedConnection:Disconnect()
-		speedConnection = nil
-	end
 	local char = player.Character
 	if char then
 		local hum = char:FindFirstChildOfClass("Humanoid")
@@ -259,20 +243,6 @@ local function stopSpeedForce()
 			hum.WalkSpeed = 16
 		end
 	end
-end
-
-local function cleanupMovement()
-	local char = player.Character
-	if not char then return end
-
-	local root = char:FindFirstChild("HumanoidRootPart")
-	local hum = char:FindFirstChildOfClass("Humanoid")
-
-	if hum then
-		hum.PlatformStand = false
-	end
-
-	zeroVelocity(root)
 end
 
 local function isLobbyOrSpawn(obj)
@@ -302,21 +272,15 @@ local function isValidCoin(obj, originPos)
 	if player.Character and obj:IsDescendantOf(player.Character) then return false end
 
 	local name = obj.Name:lower()
-	
-	local isCoin = name == "coin" 
-		or name:find("coin") 
-		or name:find("money") 
-		or name:find("cash")
-		or name == "coinserver"
-
+	local isCoin = name == "coin" or name:find("coin") or name:find("money") or name:find("cash") or name == "coinserver"
 	if not isCoin then return false end
 
 	local part = getCoinPart(obj)
 	if not part or not part:IsA("BasePart") then return false end
-	if not isSafeVec3(part.Position) then return false end
+	if part.Transparency >= 0.95 then return false end
 
 	local maxSize = math.max(part.Size.X, part.Size.Y, part.Size.Z)
-	if maxSize > 12 or part.Transparency >= 0.95 then return false end
+	if maxSize > 12 then return false end
 
 	local dist = (part.Position - originPos).Magnitude
 	if dist ~= dist or dist > MAX_SCAN_RADIUS then return false end
@@ -324,31 +288,28 @@ local function isValidCoin(obj, originPos)
 	return true, part, dist
 end
 
-local function collectRoundCoins()
+local function collectCoins()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root or not isSafeVec3(root.Position) then return {} end
+	if not root then return {} end
 
-	local originPos = root.Position
+	local origin = root.Position
 	local found = {}
 
 	for _, container in ipairs(workspace:GetChildren()) do
 		if container ~= char and not isLobbyOrSpawn(container) then
 			for _, item in ipairs(container:GetDescendants()) do
 				if item:IsA("BasePart") or item:IsA("Model") then
-					local ok, part, dist = isValidCoin(item, originPos)
+					local ok, part, dist = isValidCoin(item, origin)
 					if ok then
-						table.insert(found, { obj = item, part = part, dist = dist })
+						table.insert(found, {part = part, dist = dist})
 					end
 				end
 			end
 		end
 	end
 
-	table.sort(found, function(a, b)
-		return a.dist < b.dist
-	end)
-
+	table.sort(found, function(a, b) return a.dist < b.dist end)
 	return found
 end
 
@@ -356,43 +317,39 @@ local function moveToCoin(part)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	
 	if not root or not hum or hum.Health <= 0 then return false end
-	if not part or not part.Parent or not isSafeVec3(part.Position) then return false end
+	if not part or not part.Parent then return false end
 
 	zeroVelocity(root)
-	hum.PlatformStand = false
 	forceSpeed()
 	setNoclip(true)
 
-	local startTime = tick()
+	local start = tick()
 	local reached = false
 
-	while running and tick() - startTime < 6 do
+	while running and tick() - start < 5.5 do
 		if not part or not part.Parent then break end
 
 		forceSpeed()
 		setNoclip(true)
 
 		local dist = (root.Position - part.Position).Magnitude
-
-		if dist < 3.5 then
+		if dist < 3.2 then
 			reached = true
 			break
 		end
 
 		hum:MoveTo(part.Position)
-		task.wait(0.08)
+		task.wait(0.07)
 	end
 
-	-- Empujón final si se queda corto
+	-- Final push if still a bit far
 	if not reached and part and part.Parent then
-		local finalDist = (root.Position - part.Position).Magnitude
-		if finalDist < 9 then
-			local direction = (part.Position - root.Position)
-			if direction.Magnitude > 0.1 then
-				direction = direction.Unit
-				root.CFrame = root.CFrame + direction * 2.8
+		local dist = (root.Position - part.Position).Magnitude
+		if dist < 9 then
+			local dir = (part.Position - root.Position)
+			if dir.Magnitude > 0.05 then
+				root.CFrame = root.CFrame + dir.Unit * math.min(3, dist - 1.5)
 				zeroVelocity(root)
 				task.wait(0.1)
 				reached = true
@@ -404,23 +361,20 @@ local function moveToCoin(part)
 	return reached
 end
 
-local function restCountdown(seconds)
-	cleanupMovement()
+local function rest(seconds)
 	for i = seconds, 1, -1 do
 		if not running then return end
-		status.Text = ("Estado: Descanso (%ds)..."):format(i)
+		status.Text = "Estado: Descanso (" .. i .. "s)..."
 		task.wait(1)
 	end
 end
 
 local function startFarm()
 	if farmThread then return end
-
-	startSpeedForce()
-	startNoclip()
+	startForces()
 
 	farmThread = task.spawn(function()
-		local coinsInBatch = 0
+		local batch = 0
 
 		while running do
 			local char = player.Character
@@ -431,50 +385,44 @@ local function startFarm()
 				status.Text = "Estado: Esperando personaje..."
 				task.wait(1)
 			else
-				zeroVelocity(root)
 				forceSpeed()
 				setNoclip(true)
+				zeroVelocity(root)
 
-				local entries = collectRoundCoins()
+				local coins = collectCoins()
 
-				if #entries == 0 then
-					coinsInBatch = 0
-					cleanupMovement()
+				if #coins == 0 then
+					batch = 0
 					status.Text = "Estado: Esperando monedas..."
-					task.wait(0.7)
+					task.wait(0.6)
 				else
-					for _, entry in ipairs(entries) do
+					for _, entry in ipairs(coins) do
 						if not running then break end
-
 						if entry.part and entry.part.Parent then
-							status.Text = ("Estado: Persiguiendo (%d/%d)"):format(coinsInBatch + 1, COINS_BEFORE_REST)
-
-							local success = moveToCoin(entry.part)
-							if success then
-								coinsInBatch = coinsInBatch + 1
-								task.wait(0.15)
-
-								if coinsInBatch >= COINS_BEFORE_REST then
-									coinsInBatch = 0
-									restCountdown(REST_SECONDS)
+							status.Text = "Estado: Persiguiendo (" .. (batch + 1) .. "/" .. COINS_BEFORE_REST .. ")"
+							local ok = moveToCoin(entry.part)
+							if ok then
+								batch += 1
+								task.wait(0.12)
+								if batch >= COINS_BEFORE_REST then
+									batch = 0
+									rest(REST_SECONDS)
 								end
 							end
 						end
 					end
 				end
 			end
-
-			task.wait(0.08)
+			task.wait(0.05)
 		end
 
-		cleanupMovement()
-		stopSpeedForce()
-		stopNoclip()
+		stopForces()
 		farmThread = nil
 		status.Text = "Estado: Desactivado"
 	end)
 end
 
+-- Buttons
 startBtn.MouseButton1Click:Connect(function()
 	if running then return end
 	running = true
@@ -484,22 +432,16 @@ end)
 
 stopBtn.MouseButton1Click:Connect(function()
 	running = false
-	cleanupMovement()
-	stopSpeedForce()
-	stopNoclip()
+	stopForces()
 	status.Text = "Estado: Desactivado"
 end)
 
 close.MouseButton1Click:Connect(function()
 	running = false
-	cleanupMovement()
-	stopSpeedForce()
-	stopNoclip()
+	stopForces()
 	gui:Destroy()
 end)
 
 player.CharacterRemoving:Connect(function()
-	cleanupMovement()
-	stopSpeedForce()
-	stopNoclip()
+	stopForces()
 end)
