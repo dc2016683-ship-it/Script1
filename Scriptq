@@ -1,5 +1,5 @@
--- OFFICIAL COIN FARM (beta 2.7)
--- Strong Speed Force 100 + Noclip + Knockclip + Better coin reach
+-- OFFICIAL COIN FARM (beta 2.8)
+-- Strong Speed 100 + Noclip + Knockclip + Detección de monedas arreglada
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -44,7 +44,7 @@ local betaLabel = Instance.new("TextLabel")
 betaLabel.Size = UDim2.fromOffset(55, 16)
 betaLabel.Position = UDim2.fromOffset(12, 32)
 betaLabel.BackgroundTransparency = 1
-betaLabel.Text = "beta 2.7"
+betaLabel.Text = "beta 2.8"
 betaLabel.TextColor3 = Color3.fromRGB(40, 130, 255)
 betaLabel.Font = Enum.Font.Gotham
 betaLabel.TextSize = 11
@@ -174,7 +174,7 @@ local connections = {}
 
 local COINS_BEFORE_REST = 40
 local REST_SECONDS = 4
-local MAX_SCAN_RADIUS = 230
+local MAX_SCAN_RADIUS = 250
 local WALK_SPEED = 100
 
 local function cleanupConnections()
@@ -211,22 +211,18 @@ local function forceSpeed()
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if hum and hum.Health > 0 then
 		hum.WalkSpeed = WALK_SPEED
-		hum.JumpPower = 50
 	end
 end
 
 local function startForces()
 	cleanupConnections()
 
-	-- Strong speed force (both Heartbeat + Stepped)
 	connections.speed1 = RunService.Heartbeat:Connect(function()
 		if running then forceSpeed() end
 	end)
 	connections.speed2 = RunService.Stepped:Connect(function()
 		if running then forceSpeed() end
 	end)
-
-	-- Noclip + Knockclip
 	connections.noclip = RunService.Stepped:Connect(function()
 		if running then setNoclip(true) end
 	end)
@@ -249,43 +245,12 @@ local function isLobbyOrSpawn(obj)
 	local current = obj
 	while current and current ~= workspace do
 		local n = current.Name:lower()
-		if n:find("lobby") or n:find("spawn") or n:find("menu") or n:find("shop") then
+		if n:find("lobby") or n:find("spawn") or n:find("menu") or n:find("shop") or n:find("voting") then
 			return true
 		end
 		current = current.Parent
 	end
 	return false
-end
-
-local function getCoinPart(obj)
-	if obj:IsA("BasePart") then
-		return obj
-	elseif obj:IsA("Model") then
-		return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
-	end
-	return nil
-end
-
-local function isValidCoin(obj, originPos)
-	if not obj or not obj.Parent then return false end
-	if isLobbyOrSpawn(obj) then return false end
-	if player.Character and obj:IsDescendantOf(player.Character) then return false end
-
-	local name = obj.Name:lower()
-	local isCoin = name == "coin" or name:find("coin") or name:find("money") or name:find("cash") or name == "coinserver"
-	if not isCoin then return false end
-
-	local part = getCoinPart(obj)
-	if not part or not part:IsA("BasePart") then return false end
-	if part.Transparency >= 0.95 then return false end
-
-	local maxSize = math.max(part.Size.X, part.Size.Y, part.Size.Z)
-	if maxSize > 12 then return false end
-
-	local dist = (part.Position - originPos).Magnitude
-	if dist ~= dist or dist > MAX_SCAN_RADIUS then return false end
-
-	return true, part, dist
 end
 
 local function collectCoins()
@@ -296,20 +261,35 @@ local function collectCoins()
 	local origin = root.Position
 	local found = {}
 
-	for _, container in ipairs(workspace:GetChildren()) do
-		if container ~= char and not isLobbyOrSpawn(container) then
-			for _, item in ipairs(container:GetDescendants()) do
-				if item:IsA("BasePart") or item:IsA("Model") then
-					local ok, part, dist = isValidCoin(item, origin)
-					if ok then
-						table.insert(found, {part = part, dist = dist})
+	-- Escaneo más agresivo y simple
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			local name = obj.Name:lower()
+
+			-- Detección más flexible para Murder Mystery
+			if (name == "coin" or name:find("coin") or name:find("money") or name:find("cash")) 
+				and not isLobbyOrSpawn(obj)
+				and obj.Transparency < 0.95
+				and obj.Size.Magnitude < 15 then
+
+				local dist = (obj.Position - origin).Magnitude
+				if dist == dist and dist <= MAX_SCAN_RADIUS then
+					-- Evitar partes del propio personaje
+					if not obj:IsDescendantOf(char) then
+						table.insert(found, {
+							part = obj,
+							dist = dist
+						})
 					end
 				end
 			end
 		end
 	end
 
-	table.sort(found, function(a, b) return a.dist < b.dist end)
+	table.sort(found, function(a, b)
+		return a.dist < b.dist
+	end)
+
 	return found
 end
 
@@ -334,7 +314,7 @@ local function moveToCoin(part)
 		setNoclip(true)
 
 		local dist = (root.Position - part.Position).Magnitude
-		if dist < 3.2 then
+		if dist < 3.5 then
 			reached = true
 			break
 		end
@@ -343,15 +323,15 @@ local function moveToCoin(part)
 		task.wait(0.07)
 	end
 
-	-- Final push if still a bit far
+	-- Empujón final
 	if not reached and part and part.Parent then
 		local dist = (root.Position - part.Position).Magnitude
-		if dist < 9 then
+		if dist < 10 then
 			local dir = (part.Position - root.Position)
-			if dir.Magnitude > 0.05 then
-				root.CFrame = root.CFrame + dir.Unit * math.min(3, dist - 1.5)
+			if dir.Magnitude > 0.1 then
+				root.CFrame = root.CFrame + dir.Unit * math.min(3.2, dist - 1.2)
 				zeroVelocity(root)
-				task.wait(0.1)
+				task.wait(0.12)
 				reached = true
 			end
 		end
@@ -393,17 +373,21 @@ local function startFarm()
 
 				if #coins == 0 then
 					batch = 0
-					status.Text = "Estado: Esperando monedas..."
-					task.wait(0.6)
+					status.Text = "Estado: Esperando monedas... (0)"
+					task.wait(0.65)
 				else
+					status.Text = "Estado: Monedas detectadas: " .. #coins
+
 					for _, entry in ipairs(coins) do
 						if not running then break end
 						if entry.part and entry.part.Parent then
-							status.Text = "Estado: Persiguiendo (" .. (batch + 1) .. "/" .. COINS_BEFORE_REST .. ")"
+							status.Text = "Estado: Persiguiendo (" .. (batch + 1) .. "/" .. COINS_BEFORE_REST .. ") | Total: " .. #coins
+
 							local ok = moveToCoin(entry.part)
 							if ok then
 								batch += 1
-								task.wait(0.12)
+								task.wait(0.13)
+
 								if batch >= COINS_BEFORE_REST then
 									batch = 0
 									rest(REST_SECONDS)
@@ -413,7 +397,7 @@ local function startFarm()
 					end
 				end
 			end
-			task.wait(0.05)
+			task.wait(0.06)
 		end
 
 		stopForces()
