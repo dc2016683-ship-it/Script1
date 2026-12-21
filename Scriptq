@@ -1,55 +1,50 @@
-local function moveToCoin(part)
+local rng = Random.new()
+
+local function moveToCoin(part, mySession)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return false end
+	if not running or mySession ~= sessionId then return false end
 
-	if currentTween then
-		currentTween:Cancel()
+	cleanupMovement()
+
+	local jitter = Vector3.new(rng:NextNumber(-0.6, 0.6), 2.1, rng:NextNumber(-0.6, 0.6))
+	local targetPos = part.Position + jitter
+	local distance = (root.Position - targetPos).Magnitude
+
+	-- Smoother short-range glide instead of a hard CFrame snap
+	local speed = rng:NextNumber(42, 58)
+	local travelTime = math.clamp(distance / speed, 0.35, 1.9)
+	local tweenInfo = TweenInfo.new(travelTime, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+
+	local tween = TweenService:Create(root, tweenInfo, { CFrame = CFrame.new(targetPos) })
+	currentTween = tween
+
+	setCharacterCollision(char, false)
+
+	local finished = false
+	local conn = tween.Completed:Connect(function()
+		finished = true
+	end)
+
+	tween:Play()
+
+	while not finished do
+		if not running or mySession ~= sessionId or not part.Parent or hum.Health <= 0 then
+			pcall(function() tween:Cancel() end)
+			break
+		end
+		task.wait(0.06)
+	end
+
+	conn:Disconnect()
+	if currentTween == tween then
 		currentTween = nil
 	end
 
-	local targetPos = part.Position + Vector3.new(0, 2.2, 0)
-	local distance = (root.Position - targetPos).Magnitude
+	task.wait(rng:NextNumber(0.08, 0.22))
+	cleanupMovement()
 
-	-- Short distance = soft teleport
-	if distance < 7 then
-		root.CFrame = CFrame.new(targetPos)
-		task.wait(0.1)
-		return true
-	end
-
-	-- Slower & smoother travel time
-	local travelTime = math.clamp(distance / 65, 0.45, 1.6) -- ← slower than before
-
-	local tweenInfo = TweenInfo.new(
-		travelTime,
-		Enum.EasingStyle.Quad,
-		Enum.EasingDirection.Out
-	)
-
-	local goal = {CFrame = CFrame.new(targetPos)}
-	currentTween = TweenService:Create(root, tweenInfo, goal)
-
-	hum.PlatformStand = true
-	for _, p in ipairs(char:GetDescendants()) do
-		if p:IsA("BasePart") then
-			p.CanCollide = false
-		end
-	end
-
-	currentTween:Play()
-	currentTween.Completed:Wait()
-	currentTween = nil
-
-	task.wait(0.09)
-
-	hum.PlatformStand = false
-	for _, p in ipairs(char:GetDescendants()) do
-		if p:IsA("BasePart") then
-			p.CanCollide = true
-		end
-	end
-
-	return true
+	return running and mySession == sessionId and finished
 end
